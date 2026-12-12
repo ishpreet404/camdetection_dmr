@@ -58,6 +58,8 @@
   .tag { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:6px; background:var(--bad);
          color:#fff; margin-left:8px; vertical-align:middle; letter-spacing:.04em; }
 
+  .main { display:flex; flex-direction:column; gap:16px; }
+
   /* cameras */
   .cams { display:grid; grid-template-columns:minmax(0,4fr) minmax(0,3fr); gap:16px; }
   .cam { overflow:hidden; display:flex; flex-direction:column; }
@@ -105,6 +107,40 @@
   dl { display:grid; grid-template-columns:auto 1fr; gap:9px 14px; margin:0; font-size:14px; }
   dt { color:var(--muted); } dd { margin:0; text-align:right; font-weight:600; overflow-wrap:anywhere; }
 
+  /* wide screens: everything on one screen, no page scrolling */
+  @media (min-width:1101px) and (min-height:560px) {
+    html, body { height:100%; overflow:hidden; }
+    .wrap { height:100vh; max-width:none; padding:14px 18px; gap:12px; }
+    header, .banner, .kpis { flex:none; }
+    .banner { padding:9px 16px; font-size:16px; }
+    .kpis { gap:12px; }
+    .kpi { min-height:0; padding:12px 18px; gap:2px; }
+    .kpi .big { font-size:clamp(40px, 7vh, 64px); }
+    .statebig { font-size:clamp(24px, 4vh, 34px); margin-top:4px; }
+    .kpi .note { margin-top:4px; }
+    .main { flex:1; min-height:0; display:grid; gap:12px;
+            grid-template-columns:minmax(0,4fr) minmax(0,3fr) minmax(280px,1.7fr); }
+    .cams { display:contents; }
+    .cam { min-height:0; }
+    .screen.wide, .screen.std { aspect-ratio:auto; flex:1; min-height:0; }
+    .lower { display:flex; flex-direction:column; gap:12px; min-height:0; }
+    .box { padding:12px 16px; min-height:0; display:flex; flex-direction:column; }
+    .box .label { margin-bottom:8px; flex:none; }
+    .lower .box:nth-child(1) { flex:1.2 1 0; min-height:90px; }
+    .lower .box:nth-child(2) { flex:1 1 0; min-height:70px; }
+    .lower .box:nth-child(3) { flex:none; }
+    .temps { overflow:auto; min-height:0; grid-template-columns:repeat(auto-fill, minmax(120px,1fr)); gap:8px; }
+    .temp { padding:8px 12px; } .temp .val { font-size:28px; } .temp.none .val { font-size:18px; padding:5px 0; }
+    .hint { margin-top:8px; flex:none; }
+    @media (max-height:900px) { .hint { display:none; } }
+    .events { max-height:none; flex:1; min-height:0; }
+    dl { gap:5px 14px; font-size:13px; }
+  }
+  /* short wide screens (small laptops): drop the least important parts to keep one screen */
+  @media (min-width:1101px) and (min-height:560px) and (max-height:780px) {
+    .banner.show, .lower .box:nth-child(3) { display:none; }
+    .cam-head { padding:8px 14px; } .scale { padding:8px 14px; }
+  }
   @media (max-width:1100px) { .kpis { grid-template-columns:repeat(2, minmax(0,1fr)); } .lower { grid-template-columns:1fr 1fr; }
                               .lower .box:last-child { grid-column:1 / -1; } }
   @media (max-width:760px) { .cams, .lower, .kpis { grid-template-columns:1fr; } .kpi .big { font-size:56px; }
@@ -153,6 +189,7 @@
     </div>
   </section>
 
+  <div class="main">
   <section class="cams">
     <div class="card cam">
       <div class="cam-head">
@@ -196,14 +233,13 @@
       <dl>
         <dt>AI engine</dt><dd id="backend">–</dd>
         <dt>Speed</dt><dd id="fps">–</dd>
-        <dt>Camera</dt><dd id="camera">–</dd>
-        <dt>Thermal camera</dt><dd id="thermal">–</dd>
         <dt>Buzzer</dt><dd id="buzzer">–</dd>
         <dt>Running for</dt><dd id="uptime">–</dd>
         <dt>Version</dt><dd id="version">–</dd>
       </dl>
     </div>
   </section>
+  </div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -283,8 +319,6 @@ async function refresh() {
   // system
   $("backend").textContent = s.backend || "loading…";
   $("fps").textContent = s.fps ? s.fps.toFixed(1) + " frames/s" : "–";
-  $("camera").textContent = s.camera_online ? "online" : "offline";
-  $("thermal").textContent = s.thermal_status;
   $("buzzer").textContent = s.buzzer;
   $("uptime").textContent = dur(s.uptime_seconds);
   $("version").textContent = s.version;

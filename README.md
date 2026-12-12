@@ -74,7 +74,7 @@ Some units report USB id `2bdf:0102` and send 256x392 frames instead of 256x384.
 Mount both cameras rigidly side by side, pointing the same way. The thermal camera sees a narrower
 area than most webcams, so people at the edges of the video get no reading.
 
-The small thermal picture in the corner of the video shows a white box for each person's head area.
+The thermal camera box on the dashboard shows a white box for each person's head area.
 If the boxes do not sit on the warm heads, adjust `thermal.map` with `roomwatch config`:
 
 - `scale_x`, `scale_y`: webcam field of view divided by thermal field of view (56° wide, 42° high).

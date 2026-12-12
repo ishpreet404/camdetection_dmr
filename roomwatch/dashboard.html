@@ -5,107 +5,296 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RoomWatch</title>
 <style>
-  :root { --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#8b93a5;
-          --ok:#2fbf71; --warn:#e5a50a; --bad:#e5484d; }
+  :root {
+    --bg:#0b0d12; --panel:#141821; --panel2:#1a1f2b; --line:#262c3a; --text:#f2f4f8; --soft:#c3c9d6; --muted:#8791a6;
+    --accent:#5b9dff; --good:#35c27a; --warn:#f0b429; --bad:#f0524f;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, sans-serif; }
-  header { display:flex; align-items:center; justify-content:space-between; gap:12px;
-           padding:12px 16px; border-bottom:1px solid var(--line); }
-  h1 { font-size:18px; margin:0; }
-  .muted { color:var(--muted); }
-  main { display:grid; grid-template-columns:minmax(0,2fr) minmax(280px,1fr); gap:16px; padding:16px; }
-  @media (max-width:900px) { main { grid-template-columns:1fr; } }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
-  .video { padding:0; overflow:hidden; }
-  .video img { display:block; width:100%; height:auto; background:#000; min-height:200px; }
-  .count { display:flex; align-items:baseline; gap:8px; }
-  .count b { font-size:64px; line-height:1; font-variant-numeric:tabular-nums; }
-  .pill { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:600; font-size:14px; }
-  .ok { background:rgba(47,191,113,.15); color:var(--ok); }
-  .bad { background:var(--bad); color:#fff; animation:blink 1s infinite; }
-  .warn { background:rgba(229,165,10,.15); color:var(--warn); }
-  @keyframes blink { 50% { opacity:.55; } }
-  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:12px 0 0; }
-  dt { color:var(--muted); } dd { margin:0; text-align:right; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  td { padding:5px 4px; border-top:1px solid var(--line); vertical-align:top; }
-  button { background:#2b3140; color:var(--text); border:1px solid var(--line); border-radius:8px;
-           padding:8px 12px; font:inherit; cursor:pointer; }
-  button:hover { background:#353c4e; }
-  h2 { font-size:14px; margin:0 0 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
-  .side { display:flex; flex-direction:column; gap:16px; }
+  html, body { margin:0; }
+  body { background:var(--bg); color:var(--text); font:15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+         -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1500px; margin:0 auto; padding:18px 20px 28px; display:flex; flex-direction:column; gap:16px; }
+
+  /* header */
+  header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:12px; min-width:0; }
+  .logo { width:38px; height:38px; border-radius:10px; background:linear-gradient(135deg,#5b9dff,#7c5cff); display:grid;
+          place-items:center; flex:none; }
+  .logo svg { width:22px; height:22px; }
+  h1 { font-size:20px; font-weight:700; margin:0; letter-spacing:-.01em; }
+  .sub { color:var(--muted); font-size:13px; }
+  .head-right { display:flex; align-items:center; gap:14px; }
+  .clock { font-size:15px; color:var(--soft); font-variant-numeric:tabular-nums; }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:8px 16px; border-radius:999px; font-weight:700;
+          font-size:14px; letter-spacing:.02em; border:1px solid transparent; white-space:nowrap; }
+  .pill i { width:9px; height:9px; border-radius:50%; background:currentColor; }
+  .pill.ok { color:var(--good); background:rgba(53,194,122,.12); border-color:rgba(53,194,122,.35); }
+  .pill.warn { color:var(--warn); background:rgba(240,180,41,.12); border-color:rgba(240,180,41,.35); }
+  .pill.bad { color:#fff; background:var(--bad); animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.6; } }
+
+  .banner { display:none; align-items:center; gap:12px; padding:14px 18px; border-radius:12px; background:var(--bad);
+            color:#fff; font-size:18px; font-weight:700; }
+  .banner.show { display:flex; }
+  .banner svg { width:26px; height:26px; flex:none; }
+
+  /* cards */
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+  .label { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+
+  .kpis { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:16px; }
+  .kpi { padding:18px 20px; display:flex; flex-direction:column; gap:6px; min-height:150px; }
+  .kpi .big { font-size:68px; font-weight:800; line-height:1; letter-spacing:-.03em; font-variant-numeric:tabular-nums;
+              display:flex; align-items:baseline; gap:8px; }
+  .kpi .big small { font-size:24px; font-weight:600; color:var(--muted); letter-spacing:0; }
+  .kpi .note { color:var(--soft); font-size:14px; font-weight:500; margin-top:auto; }
+  .kpi.alarm { border-color:var(--bad); box-shadow:0 0 0 1px var(--bad) inset; }
+  .kpi.alarm .big { color:var(--bad); }
+  .kpi.hot .big { color:var(--bad); }
+  .meter { height:10px; border-radius:6px; background:var(--panel2); overflow:hidden; margin-top:6px; }
+  .meter b { display:block; height:100%; width:0; border-radius:6px; background:var(--accent); transition:width .4s; }
+  .meter.full b { background:var(--bad); }
+  .statebig { font-size:34px; font-weight:800; line-height:1.1; letter-spacing:-.02em; margin-top:8px; }
+  .tag { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:6px; background:var(--bad);
+         color:#fff; margin-left:8px; vertical-align:middle; letter-spacing:.04em; }
+
+  /* cameras */
+  .cams { display:grid; grid-template-columns:minmax(0,4fr) minmax(0,3fr); gap:16px; }
+  .cam { overflow:hidden; display:flex; flex-direction:column; }
+  .cam-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px;
+              border-bottom:1px solid var(--line); }
+  .cam-title { font-size:15px; font-weight:700; }
+  .cam-title span { display:block; font-size:12px; font-weight:500; color:var(--muted); }
+  .dot { display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--muted); }
+  .dot i { width:9px; height:9px; border-radius:50%; background:var(--muted); }
+  .dot.on { color:var(--good); } .dot.on i { background:var(--good); box-shadow:0 0 0 4px rgba(53,194,122,.18); }
+  .dot.off { color:var(--warn); } .dot.off i { background:var(--warn); }
+  .screen { position:relative; background:#000; }
+  .screen.wide { aspect-ratio:16/9; flex:1; } .screen.std { aspect-ratio:4/3; }
+  .screen img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+  .empty { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
+           gap:8px; color:var(--muted); text-align:center; padding:20px; background:#0d1017; font-size:14px; }
+  .empty b { color:var(--soft); font-size:16px; }
+  .empty.show { display:flex; }
+  .scale { display:flex; align-items:center; gap:12px; padding:12px 16px; border-top:1px solid var(--line);
+           font-weight:700; font-size:15px; font-variant-numeric:tabular-nums; }
+  .scale .bar { flex:1; height:12px; border-radius:6px;
+                background:linear-gradient(90deg,#000004,#420a68,#932667,#dd513a,#fca50a,#fcffa4); }
+  .scale span small { display:block; font-size:11px; font-weight:600; color:var(--muted); text-transform:uppercase;
+                      letter-spacing:.06em; }
+
+  /* lower row */
+  .lower { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1fr); gap:16px; }
+  .box { padding:16px 18px; }
+  .box .label { margin-bottom:12px; }
+  .temps { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:10px; }
+  .temp { background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .temp .who { font-size:13px; font-weight:600; color:var(--muted); }
+  .temp .val { font-size:34px; font-weight:800; line-height:1.15; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .temp .val small { font-size:16px; font-weight:600; color:var(--muted); }
+  .temp.hot { border-color:var(--bad); } .temp.hot .val { color:var(--bad); }
+  .temp.none .val { color:var(--muted); font-size:22px; padding:7px 0; }
+  .hint { color:var(--muted); font-size:12px; margin:12px 0 0; }
+  .none-msg { color:var(--muted); font-size:14px; }
+  .events { list-style:none; margin:0; padding:0; max-height:300px; overflow:auto; }
+  .events li { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; padding:9px 0; border-top:1px solid var(--line); }
+  .events li:first-child { border-top:0; padding-top:0; }
+  .events time { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; padding-top:2px; white-space:nowrap; }
+  .events b { font-weight:600; } .events .crit { color:var(--bad); }
+  .events span { grid-column:2; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:9px 14px; margin:0; font-size:14px; }
+  dt { color:var(--muted); } dd { margin:0; text-align:right; font-weight:600; overflow-wrap:anywhere; }
+
+  @media (max-width:1100px) { .kpis { grid-template-columns:repeat(2, minmax(0,1fr)); } .lower { grid-template-columns:1fr 1fr; }
+                              .lower .box:last-child { grid-column:1 / -1; } }
+  @media (max-width:760px) { .cams, .lower, .kpis { grid-template-columns:1fr; } .kpi .big { font-size:56px; }
+                             .lower .box:last-child { grid-column:auto; } .clock { display:none; } }
 </style>
 </head>
 <body>
-<header>
-  <div><h1 id="room">RoomWatch</h1><span class="muted" id="sub">connecting…</span></div>
-  <span class="pill warn" id="state">…</span>
-</header>
-<main>
-  <div class="panel video"><img src="/stream.mjpg" alt="Live camera view"></div>
-  <div class="side">
-    <div class="panel">
-      <h2>People in room</h2>
-      <div class="count"><b id="count">–</b><span class="muted">limit <span id="limit">–</span></span></div>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
+      <div><h1 id="room">RoomWatch</h1><div class="sub" id="sub">Connecting…</div></div>
+    </div>
+    <div class="head-right">
+      <span class="clock" id="clock"></span>
+      <span class="pill warn" id="state"><i></i><span>Connecting</span></span>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" role="alert">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+    <span id="bannertext">Over capacity</span>
+  </div>
+
+  <section class="kpis">
+    <div class="card kpi" id="k-people">
+      <div class="label">People in room</div>
+      <div class="big"><span id="count">–</span><small>/ <span id="limit">–</span></small></div>
+      <div class="meter" id="meter"><b></b></div>
+      <div class="note" id="countnote">&nbsp;</div>
+    </div>
+    <div class="card kpi" id="k-body">
+      <div class="label">Highest person reading</div>
+      <div class="big"><span id="bodymax">–</span><small>°C</small></div>
+      <div class="note" id="bodynote">&nbsp;</div>
+    </div>
+    <div class="card kpi">
+      <div class="label">Hottest point in view</div>
+      <div class="big"><span id="scenemax">–</span><small>°C</small></div>
+      <div class="note" id="scenenote">&nbsp;</div>
+    </div>
+    <div class="card kpi" id="k-state">
+      <div class="label">Room status</div>
+      <div class="statebig" id="statebig">–</div>
+      <div class="note" id="statenote">&nbsp;</div>
+    </div>
+  </section>
+
+  <section class="cams">
+    <div class="card cam">
+      <div class="cam-head">
+        <div class="cam-title">Camera<span>People counting</span></div>
+        <span class="dot" id="camdot"><i></i><span>–</span></span>
+      </div>
+      <div class="screen wide">
+        <img src="/stream.mjpg" alt="Live camera view with a box around each person">
+        <div class="empty" id="camempty"><b>Camera offline</b>Check that the webcam is plugged into the Jetson.</div>
+      </div>
+    </div>
+    <div class="card cam">
+      <div class="cam-head">
+        <div class="cam-title">Thermal camera<span>Temperature view</span></div>
+        <span class="dot" id="thdot"><i></i><span>–</span></span>
+      </div>
+      <div class="screen std">
+        <img src="/thermal.mjpg" alt="Live thermal camera view" id="thimg">
+        <div class="empty" id="thempty"><b>No thermal picture</b><span id="themptytext"></span></div>
+      </div>
+      <div class="scale">
+        <span><small>Coolest</small><span id="tmin">–</span></span>
+        <div class="bar" aria-hidden="true"></div>
+        <span style="text-align:right"><small>Hottest</small><span id="tmax">–</span></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="lower">
+    <div class="card box">
+      <div class="label">Temperatures by person</div>
+      <div class="temps" id="temps"></div>
+      <p class="hint">Skin surface readings, about ±2 °C. Not a medical measurement. Flagged at <span id="hi">–</span> °C and above.</p>
+    </div>
+    <div class="card box">
+      <div class="label">Recent events</div>
+      <ul class="events" id="events"><li><span class="none-msg" style="grid-column:1 / -1">No events yet</span></li></ul>
+    </div>
+    <div class="card box">
+      <div class="label">System</div>
       <dl>
-        <dt>Camera</dt><dd id="camera">–</dd>
         <dt>AI engine</dt><dd id="backend">–</dd>
         <dt>Speed</dt><dd id="fps">–</dd>
-        <dt>Buzzer</dt><dd id="buzzer">–</dd>
+        <dt>Camera</dt><dd id="camera">–</dd>
         <dt>Thermal camera</dt><dd id="thermal">–</dd>
-        <dt>Hottest point in view</dt><dd id="scenemax">–</dd>
+        <dt>Buzzer</dt><dd id="buzzer">–</dd>
         <dt>Running for</dt><dd id="uptime">–</dd>
+        <dt>Version</dt><dd id="version">–</dd>
       </dl>
     </div>
-    <div class="panel">
-      <h2>Temperatures</h2>
-      <table><tbody id="temps"><tr><td class="muted">–</td></tr></tbody></table>
-      <p class="muted" style="margin:8px 0 0;font-size:12px">Skin surface readings, about ±2 °C. Not a medical measurement.</p>
-    </div>
-    <div class="panel">
-      <h2>Recent events</h2>
-      <table><tbody id="events"><tr><td class="muted">No events yet</td></tr></tbody></table>
-    </div>
-  </div>
-</main>
+  </section>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const deg = v => v == null ? "–" : v.toFixed(1);
 function dur(s) { s = Math.floor(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60);
   return h ? `${h} h ${m} min` : m ? `${m} min` : `${s} s`; }
+function pill(cls, text) { const p = $("state"); p.className = "pill " + cls; p.lastElementChild.textContent = text; }
+function dot(id, on, text) { const d = $(id); d.className = "dot " + (on ? "on" : "off"); d.lastElementChild.textContent = text; }
+function tick() { $("clock").textContent = new Date().toLocaleString([], {weekday:"short", day:"numeric", month:"short",
+  hour:"2-digit", minute:"2-digit", second:"2-digit"}); }
+
 async function refresh() {
-  try {
-    const r = await fetch("/api/status", {cache:"no-store"});
-    const s = await r.json();
-    $("room").textContent = s.room_name;
-    document.title = (s.alarm_active ? "⚠ " : "") + s.room_name + " – RoomWatch";
-    $("sub").textContent = s.message;
-    $("count").textContent = s.ready ? s.count : "–";
-    $("limit").textContent = s.max_people;
-    const st = $("state");
-    if (!s.ready) { st.className = "pill warn"; st.textContent = "Starting"; }
-    else if (!s.camera_online) { st.className = "pill warn"; st.textContent = "Camera offline"; }
-    else if (s.alarm_active) { st.className = "pill bad"; st.textContent = "OVER CAPACITY"; }
-    else { st.className = "pill ok"; st.textContent = "Normal"; }
-    $("camera").textContent = s.camera_online ? "online" : "offline";
-    $("backend").textContent = s.backend || "loading…";
-    $("fps").textContent = s.fps ? s.fps.toFixed(1) + " frames/s" : "–";
-    $("buzzer").textContent = s.buzzer;
-    $("thermal").textContent = s.thermal_status;
-    $("scenemax").textContent = s.scene_max_c == null ? "–" : s.scene_max_c.toFixed(1) + " °C";
-    const withTemp = s.people.filter(p => p.temp_c != null);
-    $("temps").innerHTML = withTemp.length ? withTemp.map(p =>
-      `<tr><td>Person ${p.id >= 0 ? "#" + p.id : ""}</td><td style="text-align:right;font-weight:600;color:${p.temp_c >= s.high_temp_c ? "var(--bad)" : "inherit"}">${p.temp_c.toFixed(1)} °C</td></tr>`
-    ).join("") : `<tr><td class="muted">${s.thermal_status.startsWith("ok") || s.thermal_status == "simulated" ? "Nobody in the thermal camera's view" : "Thermal camera: " + esc(s.thermal_status)}</td></tr>`;
-    $("uptime").textContent = dur(s.uptime_seconds);
-    $("events").innerHTML = s.events.length ? s.events.map(e =>
-      `<tr><td class="muted">${esc(e.time)}</td><td>${esc(e.event)}${e.people !== "" ? " (" + esc(e.people) + ")" : ""}<br><span class="muted">${esc(e.details)}</span></td></tr>`
-    ).join("") : '<tr><td class="muted">No events yet</td></tr>';
-  } catch (e) {
+  let s;
+  try { s = await (await fetch("/api/status", {cache:"no-store"})).json(); }
+  catch (e) {
     $("sub").textContent = "Lost connection to the device";
-    $("state").className = "pill warn"; $("state").textContent = "Offline";
+    pill("warn", "Offline"); $("statebig").textContent = "Offline"; $("statebig").style.color = "var(--warn)";
+    $("statenote").textContent = "The dashboard cannot reach the Jetson";
+    return;
   }
+  const thermalOn = s.thermal_status.startsWith("ok") || s.thermal_status === "simulated";
+  $("room").textContent = s.room_name;
+  document.title = (s.alarm_active ? "⚠ " : "") + s.room_name + " – RoomWatch";
+  $("sub").textContent = s.message;
+
+  // overall state
+  let cls = "ok", label = "Normal", color = "var(--good)", note = "Within the limit of " + s.max_people + " people";
+  if (!s.ready) { cls = "warn"; label = "Starting"; color = "var(--warn)"; note = s.message; }
+  else if (!s.camera_online) { cls = "warn"; label = "Camera offline"; color = "var(--warn)"; note = "People cannot be counted"; }
+  else if (s.alarm_active) { cls = "bad"; label = "Over capacity"; color = "var(--bad)";
+    note = "Peak " + s.alarm_peak + " people, limit " + s.max_people; }
+  pill(cls, label);
+  $("statebig").textContent = label; $("statebig").style.color = color; $("statenote").textContent = note;
+  $("banner").classList.toggle("show", s.alarm_active);
+  $("bannertext").textContent = "Over capacity: " + s.count + " people in the room, the limit is " + s.max_people;
+
+  // people
+  $("count").textContent = s.ready ? s.count : "–";
+  $("limit").textContent = s.max_people;
+  const over = s.count - s.max_people;
+  $("k-people").classList.toggle("alarm", s.alarm_active);
+  $("meter").classList.toggle("full", over > 0);
+  $("meter").firstElementChild.style.width = Math.min(100, s.count / Math.max(1, s.max_people) * 100) + "%";
+  $("countnote").textContent = !s.ready ? "Waiting for the AI model" : over > 0 ? over + " over the limit"
+    : over === 0 ? "At the limit" : (-over) + " below the limit";
+
+  // temperatures
+  const withTemp = s.people.filter(p => p.temp_c != null).sort((a, b) => b.temp_c - a.temp_c);
+  const top = withTemp[0];
+  $("bodymax").textContent = top ? deg(top.temp_c) : "–";
+  $("k-body").classList.toggle("hot", !!top && top.temp_c >= s.high_temp_c);
+  $("bodynote").innerHTML = top ? "Person " + (top.id >= 0 ? "#" + top.id : "") +
+      (top.temp_c >= s.high_temp_c ? '<span class="tag">HIGH</span>' : "")
+    : thermalOn ? "Nobody in the thermal camera's view" : "Thermal camera: " + esc(s.thermal_status);
+  $("scenemax").textContent = deg(s.scene_max_c);
+  $("scenenote").textContent = s.scene_min_c == null ? (thermalOn ? "Waiting for a reading" : "No thermal picture")
+    : "Coolest point " + deg(s.scene_min_c) + " °C";
+  $("tmin").textContent = s.scene_min_c == null ? "–" : deg(s.scene_min_c) + " °C";
+  $("tmax").textContent = s.scene_max_c == null ? "–" : deg(s.scene_max_c) + " °C";
+  $("hi").textContent = s.high_temp_c.toFixed(1);
+  $("temps").innerHTML = s.people.length ? s.people.map(p => {
+      const hot = p.temp_c != null && p.temp_c >= s.high_temp_c;
+      return `<div class="temp ${hot ? "hot" : ""} ${p.temp_c == null ? "none" : ""}">
+        <div class="who">Person ${p.id >= 0 ? "#" + p.id : ""}${hot ? '<span class="tag">HIGH</span>' : ""}</div>
+        <div class="val">${p.temp_c == null ? "No reading" : deg(p.temp_c) + " <small>°C</small>"}</div></div>`;
+    }).join("") : '<div class="none-msg">Nobody detected</div>';
+
+  // cameras
+  dot("camdot", s.camera_online, s.camera_online ? "Live" : "Offline");
+  $("camempty").classList.toggle("show", !s.camera_online);
+  const thermalLive = thermalOn && s.scene_max_c != null;
+  dot("thdot", thermalLive, thermalLive ? "Live" : thermalOn ? "Waiting" : "Not connected");
+  $("thempty").classList.toggle("show", !thermalLive);
+  $("themptytext").textContent = "Thermal camera: " + s.thermal_status;
+
+  // system
+  $("backend").textContent = s.backend || "loading…";
+  $("fps").textContent = s.fps ? s.fps.toFixed(1) + " frames/s" : "–";
+  $("camera").textContent = s.camera_online ? "online" : "offline";
+  $("thermal").textContent = s.thermal_status;
+  $("buzzer").textContent = s.buzzer;
+  $("uptime").textContent = dur(s.uptime_seconds);
+  $("version").textContent = s.version;
+
+  $("events").innerHTML = s.events.length ? s.events.map(e => {
+      const crit = /ALARM|high temperature|offline/.test(e.event);
+      return `<li><time>${esc(e.time)}</time><b class="${crit ? "crit" : ""}">${esc(e.event)}${e.people !== "" ? " (" + esc(e.people) + ")" : ""}</b>${e.details ? "<span>" + esc(e.details) + "</span>" : ""}</li>`;
+    }).join("") : '<li><span class="none-msg" style="grid-column:1 / -1">No events yet</span></li>';
 }
+tick(); setInterval(tick, 1000);
 refresh(); setInterval(refresh, 1000);
 </script>
 </body>

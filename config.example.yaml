@@ -36,7 +36,6 @@ thermal:                 # Topdon TC001
   enabled: true
   device: "auto"         # auto finds the TC001 by itself; or give "/dev/video2"
   high_temp_c: 38.0      # log an event when someone reads at or above this (skin surface, not medical)
-  show_inset: true       # small thermal picture in the corner of the video
   # Lines the thermal image up with the main camera. See README "Lining up the cameras".
   map: {scale_x: 1.25, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0}
 

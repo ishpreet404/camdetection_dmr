@@ -56,18 +56,20 @@ def make_handler(app, password, stream_fps):
                 self._send(page, "text/html; charset=utf-8")
             elif path == "/api/status":
                 self._send(json.dumps(app.status()).encode(), "application/json")
-            elif path == "/snapshot.jpg":
-                jpeg = app.latest_jpeg()
+            elif path in ("/snapshot.jpg", "/thermal.jpg"):
+                jpeg = app.latest_jpeg("thermal" if path == "/thermal.jpg" else "main")
                 if jpeg is None:
                     self._send(b"no frame yet", "text/plain", 503)
                 else:
                     self._send(jpeg, "image/jpeg")
             elif path == "/stream.mjpg":
-                self._stream()
+                self._stream("main")
+            elif path == "/thermal.mjpg":
+                self._stream("thermal")
             else:
                 self._send(b"not found", "text/plain", 404)
 
-        def _stream(self):
+        def _stream(self, view):
             self.send_response(200)
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
             self.send_header("Cache-Control", "no-store")
@@ -76,10 +78,9 @@ def make_handler(app, password, stream_fps):
             try:
                 while not app.stopping:
                     started = time.time()
-                    frame_id, jpeg = app.wait_jpeg(last_id, timeout=2.0)
+                    last_id, jpeg = app.wait_jpeg(last_id, timeout=2.0, view=view)
                     if jpeg is None:
                         continue
-                    last_id = frame_id
                     self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
                                      + str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n")
                     time.sleep(max(0.0, frame_gap - (time.time() - started)))

@@ -13,7 +13,7 @@ from . import __version__
 from .alarm import ALARM, CLEARED, REPEAT, AlarmLogic
 from .alerts import Buzzer, EventLog
 from .camera import Camera
-from .thermal import colorize, open_thermal, person_temperature
+from .thermal import open_thermal, person_temperature, render_view
 from .web import WebServer
 
 log = logging.getLogger("roomwatch")
@@ -36,6 +36,7 @@ class App:
         self.count = 0
         self.people = []
         self.scene_max = None
+        self.scene_min = None
 
         a = cfg.alarm
         self.alarm = AlarmLogic(a.max_people, a.trigger_seconds, a.clear_seconds,
@@ -48,10 +49,9 @@ class App:
         self.detector = None
 
         self._jpeg_cond = threading.Condition()
-        self._annotated = None
+        self._views = {"main": None, "thermal": None}   # newest picture per camera
+        self._jpegs = {"main": (-1, None), "thermal": (-1, None)}
         self._frame_id = 0
-        self._jpeg = None
-        self._jpeg_id = -1
 
     # ----------------------------------------------------------- web helpers
     def status(self):
@@ -71,6 +71,7 @@ class App:
             "buzzer": "ready" if self.buzzer.available else "off",
             "thermal_status": self.thermal.status,
             "scene_max_c": self.scene_max,
+            "scene_min_c": self.scene_min,
             "high_temp_c": float(self.cfg.thermal.high_temp_c),
             "people": [{"id": p.track_id, "temp_c": None if p.temperature is None else round(p.temperature, 1)}
                        for p in self.people],
@@ -78,21 +79,23 @@ class App:
             "uptime_seconds": int(time.time() - self.started),
         }
 
-    def wait_jpeg(self, last_id, timeout=2.0):
+    def wait_jpeg(self, last_id, timeout=2.0, view="main"):
+        """Wait for a picture newer than ``last_id``. Returns (id, jpeg bytes or None)."""
         with self._jpeg_cond:
             self._jpeg_cond.wait_for(lambda: self._frame_id != last_id or self.stopping, timeout)
-            if self._annotated is None or self._frame_id == last_id:
-                return last_id, None
-            if self._jpeg_id != self._frame_id:
-                self._jpeg = cv2.imencode(".jpg", self._annotated, [cv2.IMWRITE_JPEG_QUALITY, 75])[1].tobytes()
-                self._jpeg_id = self._frame_id
-            return self._frame_id, self._jpeg
+            frame_id, img = self._frame_id, self._views[view]
+            if img is None or frame_id == last_id:
+                return frame_id, None
+            if self._jpegs[view][0] != frame_id:
+                jpeg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+                self._jpegs[view] = (frame_id, jpeg)
+            return frame_id, self._jpegs[view][1]
 
-    def latest_jpeg(self):
-        return self.wait_jpeg(-1, timeout=0)[1]
+    def latest_jpeg(self, view="main"):
+        return self.wait_jpeg(-1, timeout=0, view=view)[1]
 
     # -------------------------------------------------------------- drawing
-    def _annotate(self, frame, people, grid):
+    def _annotate(self, frame, people):
         img = frame.copy()
         alarm = self.alarm.active
         for p in people:
@@ -116,11 +119,14 @@ class App:
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, WHITE, 1)
         if alarm:
             cv2.rectangle(img, (0, 0), (img.shape[1] - 1, img.shape[0] - 1), RED, 8)
-        if grid is not None and self.cfg.thermal.show_inset:
-            w = img.shape[1] // 4
-            inset = colorize(grid, (w, w * 3 // 4), [p.thermal_rect for p in people if p.thermal_rect])
-            img[img.shape[0] - inset.shape[0]:, img.shape[1] - w:] = inset
         return img
+
+    def _thermal_picture(self, people, grid):
+        if grid is None:
+            return None
+        marks = [(p.thermal_rect, f"#{p.track_id} {p.temperature:.1f}C" if p.track_id >= 0 else f"{p.temperature:.1f}C")
+                 for p in people if p.thermal_rect and p.temperature is not None]
+        return render_view(grid, marks)
 
     # --------------------------------------------------------------- events
     def _snapshot(self, jpeg, tag):
@@ -147,9 +153,10 @@ class App:
 
     def _read_temperatures(self, people, frame, grid, now):
         if grid is None:
-            self.scene_max = None
+            self.scene_max = self.scene_min = None
             return
         self.scene_max = round(float(grid.max()), 1)
+        self.scene_min = round(float(grid.min()), 1)
         limit = float(self.cfg.thermal.high_temp_c)
         for p in people:
             p.temperature, p.thermal_rect = person_temperature(grid, p.box, frame.shape, self.cfg.thermal.map)
@@ -202,9 +209,10 @@ class App:
                 self.people, self.count = people, len(people)
                 events = self.alarm.update(len(people), now)
 
-                annotated = self._annotate(frame, people, grid)
+                annotated = self._annotate(frame, people)
+                thermal_picture = self._thermal_picture(people, grid)
                 with self._jpeg_cond:
-                    self._annotated = annotated
+                    self._views["main"], self._views["thermal"] = annotated, thermal_picture
                     self._frame_id += 1
                     self._jpeg_cond.notify_all()
                 self._handle_events(events)

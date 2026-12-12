@@ -297,6 +297,36 @@ def colorize(temps, size, rects=()):
     return cv2.resize(img, size, interpolation=cv2.INTER_NEAREST)
 
 
+def render_view(temps, marks=(), size=(640, 480)):
+    """Thermal picture for the dashboard: smooth false colour, each person's head area
+    with its reading, and a cross on the hottest point. ``marks`` is [(rect, label), ...]."""
+    lo, hi = np.percentile(temps, 2), np.percentile(temps, 98)
+    norm = np.clip((temps - lo) / max(hi - lo, 1e-3) * 255, 0, 255).astype(np.uint8)
+    img = cv2.resize(cv2.applyColorMap(norm, cv2.COLORMAP_INFERNO), size, interpolation=cv2.INTER_CUBIC)
+    th, tw = temps.shape
+    sx, sy = size[0] / tw, size[1] / th
+    white, black, font = (255, 255, 255), (0, 0, 0), cv2.FONT_HERSHEY_SIMPLEX
+
+    def text(label, x, y, scale=0.6):
+        (w, h), _ = cv2.getTextSize(label, font, scale, 2)
+        x = int(min(max(x, 4), size[0] - w - 4))
+        y = int(min(max(y, h + 6), size[1] - 6))
+        cv2.putText(img, label, (x, y), font, scale, black, 4, cv2.LINE_AA)
+        cv2.putText(img, label, (x, y), font, scale, white, 2, cv2.LINE_AA)
+
+    for (x1, y1, x2, y2), label in marks:
+        p1, p2 = (int(x1 * sx), int(y1 * sy)), (int(x2 * sx) - 1, int(y2 * sy) - 1)
+        cv2.rectangle(img, p1, p2, black, 4)
+        cv2.rectangle(img, p1, p2, white, 2)
+        text(label, p1[0], p1[1] - 8)
+    hy, hx = np.unravel_index(int(np.argmax(temps)), temps.shape)
+    cx, cy = int((hx + 0.5) * sx), int((hy + 0.5) * sy)
+    cv2.drawMarker(img, (cx, cy), black, cv2.MARKER_CROSS, 22, 4)
+    cv2.drawMarker(img, (cx, cy), white, cv2.MARKER_CROSS, 22, 2)
+    text(f"max {float(temps.max()):.1f}C", cx + 14, cy + 6, 0.5)
+    return img
+
+
 def dump(device, out):
     """Print the raw layout of a thermal camera's frames so a new model can be supported."""
     devs = candidates(device)

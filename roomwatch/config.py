@@ -42,7 +42,6 @@ DEFAULTS = {
         "enabled": True,
         "device": "auto",     # auto, "/dev/video2", or "simulate"
         "high_temp_c": 38.0,
-        "show_inset": True,
         "map": {"scale_x": 1.25, "scale_y": 1.0, "offset_x": 0.0, "offset_y": 0.0},
     },
     "web": {

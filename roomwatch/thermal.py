@@ -70,7 +70,7 @@ def open_tc001(device):
     return probe_tc001(device)[0]
 
 
-TC001_USB_IDS = {("0bda", "5830")}
+TC001_USB_IDS = {("0bda", "5830"), ("2bdf", "0102")}
 
 
 def node_path(device):
@@ -111,7 +111,8 @@ def is_thermal_node(device):
     """True if the video node belongs to a TC001 (by USB id, or by its 256x384 format)."""
     if usb_id(device) in TC001_USB_IDS:
         return True
-    return "256x384" in list_formats(device)
+    formats = list_formats(device)
+    return "256x384" in formats or "256x392" in formats
 
 
 def candidates(device, skip=None):
@@ -256,6 +257,61 @@ def colorize(temps, size, rects=()):
     return cv2.resize(img, size, interpolation=cv2.INTER_NEAREST)
 
 
+def dump(device, out):
+    """Print the raw layout of a thermal camera's frames so a new model can be supported."""
+    devs = candidates(device)
+    print("Dump devices:", devs)
+    for dev in devs:
+        m = re.fullmatch(r"/dev/video(\d+)", str(dev))
+        num = int(m.group(1)) if m else dev
+        cap = cv2.VideoCapture(num, cv2.CAP_V4L2 if sys.platform.startswith("linux") else cv2.CAP_ANY)
+        if not cap.isOpened():
+            cap.release()
+            continue
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"YUYV"))
+        cap.set(cv2.CAP_PROP_CONVERT_RGB, 0)
+        frame = None
+        for _ in range(25):
+            ok, f = cap.read()
+            if ok and f is not None:
+                frame = f
+        fcc = int(cap.get(cv2.CAP_PROP_FOURCC))
+        cap.release()
+        if frame is None:
+            print(f"{dev}: no frames")
+            continue
+        print(f"{dev}: usb {usb_id(dev)} fourcc {fcc.to_bytes(4, 'little')!r} shape {frame.shape} {frame.dtype}")
+        if frame.size % (W * 2):
+            continue
+        np.save(out, frame)
+        f = np.asarray(frame).reshape(-1, W, 2)
+        rows = f.shape[0]
+        u16 = f[:, :, 1].astype(np.uint16) * 256 + f[:, :, 0]
+
+        def line(a, b):
+            b0, b1, u = f[a:b, :, 0], f[a:b, :, 1], u16[a:b]
+            print(f"r{a:03d}-{b - 1:03d} b0 {b0.min():3d}/{b0.mean():5.1f}/{b0.max():3d} "
+                  f"b1 {b1.min():3d}/{b1.mean():5.1f}/{b1.max():3d} "
+                  f"u16 {u.min():5d}/{int(np.median(u)):5d}/{u.max():5d}")
+
+        for a in range(0, rows, 16):
+            line(a, min(a + 16, rows))
+        print("single rows:")
+        for a in list(range(0, 2)) + list(range(190, 202)) + list(range(max(0, rows - 10), rows)):
+            if a < rows:
+                line(a, a + 1)
+        for start in (192, 196, 200):
+            if start + H <= rows:
+                t = u16[start:start + H]
+                c = t[H // 2 - 8:H // 2 + 8, W // 2 - 8:W // 2 + 8]
+                print(f"temp@{start}: median {int(np.median(t))} centre {int(np.median(c))} "
+                      f"-> /64-273.15 = {np.median(t) / 64 - 273.15:.1f} C, centre {np.median(c) / 64 - 273.15:.1f} C")
+        print(f"raw frame saved to {out}")
+        return 0
+    print("nothing to dump")
+    return 1
+
+
 def main():
     """Hardware check: find the TC001, print temperatures, save a picture."""
     import argparse
@@ -263,7 +319,10 @@ def main():
     parser = argparse.ArgumentParser(description="Topdon TC001 check")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--out", default="thermal-test.png")
+    parser.add_argument("--dump", action="store_true", help="print the raw frame layout")
     args = parser.parse_args()
+    if args.dump:
+        return dump(args.device, args.out)
 
     devs = candidates(args.device)
     print("Checking devices:", devs or "none (auto-detect needs Linux; pass --device)")

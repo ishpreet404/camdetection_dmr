@@ -92,7 +92,7 @@ class Camera:
             if ok and frame is not None:
                 break
             frame = None
-        if frame is None or tuple(frame.shape[:2]) in ((384, 256), (192, 256)):
+        if frame is None or tuple(frame.shape[:2]) in ((384, 256), (392, 256), (192, 256)):
             cap.release()  # no pictures, or a thermal camera frame
             return None
         log.info("Camera %s opened at %dx%d", device, frame.shape[1], frame.shape[0])

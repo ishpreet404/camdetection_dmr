@@ -15,7 +15,11 @@ case "${1:-help}" in
            sudo systemctl stop roomwatch
            (cd "$DIR" && "$DIR/venv/bin/python" -m roomwatch.thermal --out "$DIR/data/thermal-test.png")
            sudo systemctl start roomwatch ;;
+  thermal-dump)
+           sudo systemctl stop roomwatch
+           (cd "$DIR" && "$DIR/venv/bin/python" -m roomwatch.thermal --dump --out "$DIR/data/thermal-raw.npy")
+           sudo systemctl start roomwatch ;;
   update)  echo "Run install.sh from the new RoomWatch folder; your settings are kept." ;;
   uninstall) bash "$DIR/uninstall.sh" ;;
-  *) echo "Usage: roomwatch {status|logs|restart|stop|start|config|events|open|cameras|thermal-test|uninstall}" ;;
+  *) echo "Usage: roomwatch {status|logs|restart|stop|start|config|events|open|cameras|thermal-test|thermal-dump|uninstall}" ;;
 esac

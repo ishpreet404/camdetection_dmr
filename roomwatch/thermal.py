@@ -26,14 +26,54 @@ log = logging.getLogger("roomwatch.thermal")
 W, H = 256, 192
 
 
+HIK_ROWS = 392       # 2bdf:0102 cameras: 192 rows of sensor counts, 4 info rows, 192 image rows, 4 summary rows
+HIK_SUMMARY_ROW = 388
+
+
 def decode(frame):
-    """Raw TC001 frame -> 192x256 grid of degrees C."""
+    """Raw thermal frame -> 192x256 grid of degrees C (either supported camera layout)."""
     frame = np.asarray(frame)
-    if frame.size != W * H * 2 * 2:
-        raise ValueError(f"unexpected frame size {frame.shape}")
+    if frame.size == W * H * 2 * 2:
+        return _decode_tc001(frame)
+    if frame.size == W * HIK_ROWS * 2:
+        return _decode_hik(frame)
+    raise ValueError(f"unexpected frame size {frame.shape}")
+
+
+def _decode_tc001(frame):
+    """Classic TC001 (0bda:5830): bottom half is temperature, kelvin * 64."""
     frame = frame.reshape(H * 2, W, 2)
     raw = frame[H:, :, 1].astype(np.uint16) * 256 + frame[H:, :, 0]
     return raw.astype(np.float32) / 64.0 - 273.15
+
+
+def hik_summary(frame):
+    """(min C, max C) the camera itself reports in a 256x392 frame, or None if absent."""
+    frame = np.asarray(frame).reshape(HIK_ROWS, W, 2)
+    row = frame[HIK_SUMMARY_ROW, :10]
+    words = row[:, 1].astype(np.uint16) * 256 + row[:, 0]
+    if words[0] != 0xFFFF or words[1] != 0xEEEE:
+        return None
+    t_max = float(words[2]) / 64.0 - 50.0
+    t_min = float(words[5]) / 64.0 - 50.0
+    if not -40.0 <= t_min <= t_max <= 400.0:
+        return None
+    return t_min, t_max
+
+
+def _decode_hik(frame):
+    """2bdf:0102 cameras: the top rows are uncalibrated sensor counts, and the camera's own
+    calibrated minimum and maximum sit in the summary row. Scale the counts between them."""
+    summary = hik_summary(frame)
+    if summary is None:
+        raise ValueError("no temperature summary in frame")
+    t_min, t_max = summary
+    frame = frame.reshape(HIK_ROWS, W, 2)
+    counts = (frame[:H, :, 1].astype(np.uint16) * 256 + frame[:H, :, 0]).astype(np.float32)
+    c_min, c_max = float(counts.min()), float(counts.max())
+    if c_max - c_min < 1.0:
+        return np.full((H, W), (t_min + t_max) / 2.0, np.float32)
+    return t_min + (counts - c_min) * ((t_max - t_min) / (c_max - c_min))
 
 
 def probe_tc001(device):
@@ -56,13 +96,13 @@ def probe_tc001(device):
         ok, frame = cap.read()
         if ok and frame is not None:
             shape = frame.shape
-            if frame.size == W * H * 4:
+            if frame.size in (W * H * 4, W * HIK_ROWS * 2):
                 return cap, ""
     reported = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
     cap.release()
     if shape is None:
         return None, f"opened but gave no frames (driver reports {reported[0]}x{reported[1]})"
-    return None, f"frames have shape {shape}, expected {W}x{H * 2} raw (driver reports {reported[0]}x{reported[1]})"
+    return None, f"frames have shape {shape}, expected {W}x{H * 2} or {W}x{HIK_ROWS} raw (driver reports {reported[0]}x{reported[1]})"
 
 
 def open_tc001(device):
@@ -269,6 +309,8 @@ def dump(device, out):
             cap.release()
             continue
         cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"YUYV"))
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, W)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, H * 2)
         cap.set(cv2.CAP_PROP_CONVERT_RGB, 0)
         frame = None
         for _ in range(25):
@@ -296,6 +338,11 @@ def dump(device, out):
 
         for a in range(0, rows, 16):
             line(a, min(a + 16, rows))
+        for r in (192, 193, 194, 195, 388, 389):
+            if r < rows:
+                print(f"words r{r}:", " ".join(str(int(v)) for v in u16[r, :14]))
+        if frame.size == W * HIK_ROWS * 2:
+            print("camera summary (min C, max C):", hik_summary(frame))
         print("single rows:")
         for a in list(range(0, 2)) + list(range(190, 202)) + list(range(max(0, rows - 10), rows)):
             if a < rows:

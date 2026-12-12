@@ -67,6 +67,8 @@ This support was written from the TC001's published data format and has not yet 
 a real camera. Readings are skin surface temperature, roughly ±2 °C, usually 32–36 °C for a healthy
 person, and lower the further away they stand. It is not a medical measurement.
 
+Some units report USB id `2bdf:0102` and send 256x392 frames instead of 256x384. For those, RoomWatch reads the camera's own minimum and maximum temperature from each frame and scales the sensor picture between them, so readings are approximate and have not been checked against a thermometer. `roomwatch thermal-dump` prints the raw frame layout for troubleshooting.
+
 ### Lining up the cameras
 
 Mount both cameras rigidly side by side, pointing the same way. The thermal camera sees a narrower

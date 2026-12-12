@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 try:
     import numpy as np
-    from roomwatch.thermal import H, W, colorize, decode, person_temperature
+    from roomwatch.thermal import H, HIK_ROWS, W, colorize, decode, person_temperature
 except ImportError:  # plain Python without numpy/opencv
     np = None
 
@@ -102,3 +102,39 @@ class DeviceSelectionTests(unittest.TestCase):
             self.assertEqual(cam._open(), "cap")
         self.assertEqual(tried, [2])
         self.assertEqual(cam.active_device, 2)
+
+
+def hik_frame(temps, summary=True):
+    """A 256x392 frame: sensor counts on top (arbitrary scale), summary row at 388."""
+    counts = np.round(5000 + (temps - 20.0) * 90).astype(np.uint16)
+    frame = np.zeros((HIK_ROWS, W, 2), np.uint8)
+    frame[:H, :, 0] = counts & 0xFF
+    frame[:H, :, 1] = counts >> 8
+    frame[196:388, :, 1] = 128
+    if summary:
+        words = [0xFFFF, 0xEEEE, round((temps.max() + 50) * 64), 500, 300,
+                 round((temps.min() + 50) * 64), 0, 0, 0, 0]
+        for i, w in enumerate(words):
+            frame[388, i, 0], frame[388, i, 1] = w & 0xFF, w >> 8
+    return frame
+
+
+@unittest.skipIf(np is None, "numpy/opencv not installed")
+class HikLayoutTests(unittest.TestCase):
+    def setUp(self):
+        self.temps = np.full((H, W), 24.0, np.float32)
+        self.temps[80:110, 100:150] = 34.5
+
+    def test_decode_scales_counts_to_camera_summary(self):
+        out = decode(hik_frame(self.temps))
+        self.assertEqual(out.shape, (H, W))
+        self.assertAlmostEqual(float(out[95, 125]), 34.5, delta=0.05)
+        self.assertAlmostEqual(float(out[0, 0]), 24.0, delta=0.05)
+
+    def test_decode_refuses_frame_without_summary(self):
+        with self.assertRaises(ValueError):
+            decode(hik_frame(self.temps, summary=False))
+
+    def test_uniform_scene(self):
+        out = decode(hik_frame(np.full((H, W), 22.0, np.float32)))
+        self.assertAlmostEqual(float(out.mean()), 22.0, delta=0.05)

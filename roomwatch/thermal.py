@@ -36,21 +36,38 @@ def decode(frame):
     return raw.astype(np.float32) / 64.0 - 273.15
 
 
-def open_tc001(device):
-    """Open ``device`` and return the capture only if it really is a TC001."""
-    api = cv2.CAP_V4L2 if sys.platform.startswith("linux") else cv2.CAP_ANY
-    cap = cv2.VideoCapture(device, api)
+def probe_tc001(device):
+    """Open ``device`` as a TC001. Returns (capture, "") or (None, why it was rejected)."""
+    linux = sys.platform.startswith("linux")
+    m = re.fullmatch(r"/dev/video(\d+)", str(device))
+    if m:  # OpenCV's V4L2 backend wants the number, not the path
+        device = int(m.group(1))
+    cap = cv2.VideoCapture(device, cv2.CAP_V4L2 if linux else cv2.CAP_ANY)
     if not cap.isOpened():
         cap.release()
-        return None
+        return None, "could not open (busy, or not a capture device)"
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"YUYV"))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, W)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, H * 2)
     cap.set(cv2.CAP_PROP_CONVERT_RGB, 0)  # keep the raw bytes
-    if int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) != W or int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) != H * 2:
-        cap.release()  # an ordinary webcam cannot do 256x384
-        return None
-    return cap
+    # Judge by a real frame; the size the driver reports is not reliable.
+    shape = None
+    for _ in range(15):
+        ok, frame = cap.read()
+        if ok and frame is not None:
+            shape = frame.shape
+            if frame.size == W * H * 4:
+                return cap, ""
+    reported = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+    cap.release()
+    if shape is None:
+        return None, f"opened but gave no frames (driver reports {reported[0]}x{reported[1]})"
+    return None, f"frames have shape {shape}, expected {W}x{H * 2} raw (driver reports {reported[0]}x{reported[1]})"
+
+
+def open_tc001(device):
+    """Open ``device`` and return the capture only if it really is a TC001."""
+    return probe_tc001(device)[0]
 
 
 TC001_USB_IDS = {("0bda", "5830")}
@@ -251,9 +268,12 @@ def main():
     devs = candidates(args.device)
     print("Checking devices:", devs or "none (auto-detect needs Linux; pass --device)")
     for dev in devs:
-        cap = open_tc001(dev)
+        ident = ""
+        if sys.platform.startswith("linux"):
+            ident = f" [usb id {':'.join(usb_id(dev) or ('?', '?'))}, thermal={is_thermal_node(dev)}]"
+        cap, why = probe_tc001(dev)
         if cap is None:
-            print(f"  {dev}: not a TC001 (or busy)")
+            print(f"  {dev}{ident}: {why}")
             continue
         print(f"  {dev}: looks like a TC001, reading...")
         good = None

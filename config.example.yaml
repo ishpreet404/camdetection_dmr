@@ -1,0 +1,53 @@
+# RoomWatch settings. After editing, run:  roomwatch restart
+
+room_name: "Room 1"
+
+camera:
+  device: 0              # 0 = first USB camera. Or "/dev/video0", or a video file path for testing
+  width: 1280
+  height: 720
+  fps: 30
+  rotate: 0              # 0, 90, 180 or 270 if the camera is mounted sideways or upside down
+  flip: false            # mirror the image
+
+detector:
+  model: "yolo26n.pt"    # downloaded automatically on first start
+  use_tensorrt: true     # builds a fast TensorRT engine on the Jetson (first start takes minutes)
+  half: true
+  imgsz: 640             # raise to 960 if people far from the camera are missed (slower)
+  confidence: 0.40       # lower = catches more people but more false detections
+  device: "auto"         # auto, cpu, or 0 for the GPU
+  tracker: "bytetrack.yaml"
+
+alarm:
+  max_people: 5          # alarm when MORE than this many people are present
+  trigger_seconds: 3     # how long the count must stay over the limit before the alarm starts
+  clear_seconds: 5       # how long it must stay at or under the limit before the alarm clears
+  smoothing_seconds: 1   # rolling median window that hides single bad frames
+  repeat_minutes: 10     # log a reminder while still over capacity (0 = no reminders)
+
+buzzer:
+  enabled: false
+  pin: 7                 # physical header pin number; buzzer module signal wire goes here
+  active_high: true
+  max_seconds: 60        # stop beeping after this long even if the alarm is still active
+
+thermal:                 # Topdon TC001
+  enabled: true
+  device: "auto"         # auto finds the TC001 by itself; or give "/dev/video2"
+  high_temp_c: 38.0      # log an event when someone reads at or above this (skin surface, not medical)
+  show_inset: true       # small thermal picture in the corner of the video
+  # Lines the thermal image up with the main camera. See README "Lining up the cameras".
+  map: {scale_x: 1.25, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0}
+
+web:
+  enabled: true
+  host: "0.0.0.0"
+  port: 8080
+  password: ""           # set one to protect the dashboard (any username works)
+  stream_fps: 12
+
+storage:
+  data_dir: "data"       # logs, events.csv, counts.csv, snapshots/, models/
+  keep_snapshots: 500
+  log_counts_every_seconds: 60

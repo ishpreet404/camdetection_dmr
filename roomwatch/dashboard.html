@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoomWatch</title>
+<style>
+  :root { --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#8b93a5;
+          --ok:#2fbf71; --warn:#e5a50a; --bad:#e5484d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, sans-serif; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px;
+           padding:12px 16px; border-bottom:1px solid var(--line); }
+  h1 { font-size:18px; margin:0; }
+  .muted { color:var(--muted); }
+  main { display:grid; grid-template-columns:minmax(0,2fr) minmax(280px,1fr); gap:16px; padding:16px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .video { padding:0; overflow:hidden; }
+  .video img { display:block; width:100%; height:auto; background:#000; min-height:200px; }
+  .count { display:flex; align-items:baseline; gap:8px; }
+  .count b { font-size:64px; line-height:1; font-variant-numeric:tabular-nums; }
+  .pill { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:600; font-size:14px; }
+  .ok { background:rgba(47,191,113,.15); color:var(--ok); }
+  .bad { background:var(--bad); color:#fff; animation:blink 1s infinite; }
+  .warn { background:rgba(229,165,10,.15); color:var(--warn); }
+  @keyframes blink { 50% { opacity:.55; } }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:12px 0 0; }
+  dt { color:var(--muted); } dd { margin:0; text-align:right; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { padding:5px 4px; border-top:1px solid var(--line); vertical-align:top; }
+  button { background:#2b3140; color:var(--text); border:1px solid var(--line); border-radius:8px;
+           padding:8px 12px; font:inherit; cursor:pointer; }
+  button:hover { background:#353c4e; }
+  h2 { font-size:14px; margin:0 0 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .side { display:flex; flex-direction:column; gap:16px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="room">RoomWatch</h1><span class="muted" id="sub">connecting…</span></div>
+  <span class="pill warn" id="state">…</span>
+</header>
+<main>
+  <div class="panel video"><img src="/stream.mjpg" alt="Live camera view"></div>
+  <div class="side">
+    <div class="panel">
+      <h2>People in room</h2>
+      <div class="count"><b id="count">–</b><span class="muted">limit <span id="limit">–</span></span></div>
+      <dl>
+        <dt>Camera</dt><dd id="camera">–</dd>
+        <dt>AI engine</dt><dd id="backend">–</dd>
+        <dt>Speed</dt><dd id="fps">–</dd>
+        <dt>Buzzer</dt><dd id="buzzer">–</dd>
+        <dt>Thermal camera</dt><dd id="thermal">–</dd>
+        <dt>Hottest point in view</dt><dd id="scenemax">–</dd>
+        <dt>Running for</dt><dd id="uptime">–</dd>
+      </dl>
+    </div>
+    <div class="panel">
+      <h2>Temperatures</h2>
+      <table><tbody id="temps"><tr><td class="muted">–</td></tr></tbody></table>
+      <p class="muted" style="margin:8px 0 0;font-size:12px">Skin surface readings, about ±2 °C. Not a medical measurement.</p>
+    </div>
+    <div class="panel">
+      <h2>Recent events</h2>
+      <table><tbody id="events"><tr><td class="muted">No events yet</td></tr></tbody></table>
+    </div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function dur(s) { s = Math.floor(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60);
+  return h ? `${h} h ${m} min` : m ? `${m} min` : `${s} s`; }
+async function refresh() {
+  try {
+    const r = await fetch("/api/status", {cache:"no-store"});
+    const s = await r.json();
+    $("room").textContent = s.room_name;
+    document.title = (s.alarm_active ? "⚠ " : "") + s.room_name + " – RoomWatch";
+    $("sub").textContent = s.message;
+    $("count").textContent = s.ready ? s.count : "–";
+    $("limit").textContent = s.max_people;
+    const st = $("state");
+    if (!s.ready) { st.className = "pill warn"; st.textContent = "Starting"; }
+    else if (!s.camera_online) { st.className = "pill warn"; st.textContent = "Camera offline"; }
+    else if (s.alarm_active) { st.className = "pill bad"; st.textContent = "OVER CAPACITY"; }
+    else { st.className = "pill ok"; st.textContent = "Normal"; }
+    $("camera").textContent = s.camera_online ? "online" : "offline";
+    $("backend").textContent = s.backend || "loading…";
+    $("fps").textContent = s.fps ? s.fps.toFixed(1) + " frames/s" : "–";
+    $("buzzer").textContent = s.buzzer;
+    $("thermal").textContent = s.thermal_status;
+    $("scenemax").textContent = s.scene_max_c == null ? "–" : s.scene_max_c.toFixed(1) + " °C";
+    const withTemp = s.people.filter(p => p.temp_c != null);
+    $("temps").innerHTML = withTemp.length ? withTemp.map(p =>
+      `<tr><td>Person ${p.id >= 0 ? "#" + p.id : ""}</td><td style="text-align:right;font-weight:600;color:${p.temp_c >= s.high_temp_c ? "var(--bad)" : "inherit"}">${p.temp_c.toFixed(1)} °C</td></tr>`
+    ).join("") : `<tr><td class="muted">${s.thermal_status.startsWith("ok") || s.thermal_status == "simulated" ? "Nobody in the thermal camera's view" : "Thermal camera: " + esc(s.thermal_status)}</td></tr>`;
+    $("uptime").textContent = dur(s.uptime_seconds);
+    $("events").innerHTML = s.events.length ? s.events.map(e =>
+      `<tr><td class="muted">${esc(e.time)}</td><td>${esc(e.event)}${e.people !== "" ? " (" + esc(e.people) + ")" : ""}<br><span class="muted">${esc(e.details)}</span></td></tr>`
+    ).join("") : '<tr><td class="muted">No events yet</td></tr>';
+  } catch (e) {
+    $("sub").textContent = "Lost connection to the device";
+    $("state").className = "pill warn"; $("state").textContent = "Offline";
+  }
+}
+refresh(); setInterval(refresh, 1000);
+</script>
+</body>
+</html>

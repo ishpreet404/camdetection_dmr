@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# RoomWatch control command, installed as /usr/local/bin/roomwatch
+DIR=/opt/roomwatch
+case "${1:-help}" in
+  status)  systemctl status roomwatch --no-pager ;;
+  logs)    journalctl -u roomwatch -n 100 -f ;;
+  restart) sudo systemctl restart roomwatch && echo "RoomWatch restarted" ;;
+  stop)    sudo systemctl stop roomwatch && echo "RoomWatch stopped" ;;
+  start)   sudo systemctl start roomwatch && echo "RoomWatch started" ;;
+  config)  ${EDITOR:-nano} "$DIR/config.yaml" && sudo systemctl restart roomwatch && echo "Saved and restarted" ;;
+  events)  column -s, -t < "$DIR/data/events.csv" | tail -n 40 ;;
+  open)    xdg-open "http://localhost:$(grep -E '^\s+port:' "$DIR/config.yaml" | head -1 | tr -dc '0-9')" ;;
+  cameras) v4l2-ctl --list-devices ;;
+  thermal-test)
+           sudo systemctl stop roomwatch
+           (cd "$DIR" && "$DIR/venv/bin/python" -m roomwatch.thermal --out "$DIR/data/thermal-test.png")
+           sudo systemctl start roomwatch ;;
+  update)  echo "Run install.sh from the new RoomWatch folder; your settings are kept." ;;
+  uninstall) bash "$DIR/uninstall.sh" ;;
+  *) echo "Usage: roomwatch {status|logs|restart|stop|start|config|events|open|cameras|thermal-test|uninstall}" ;;
+esac

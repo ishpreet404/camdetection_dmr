@@ -1,0 +1,4 @@
+# For running RoomWatch on a normal PC (testing). The Jetson installer installs these itself.
+ultralytics
+pyyaml
+lap>=0.5.12

@@ -57,3 +57,48 @@ class ThermalTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(np is None, "numpy/opencv not installed")
+class DeviceSelectionTests(unittest.TestCase):
+    """The webcam must never open the thermal camera, whatever number it gets."""
+
+    def test_thermal_node_by_usb_id_or_format(self):
+        from unittest import mock
+        from roomwatch import thermal
+        with mock.patch.object(thermal, "usb_id", return_value=("0bda", "5830")), \
+                mock.patch.object(thermal, "list_formats", return_value=""):
+            self.assertTrue(thermal.is_thermal_node(0))
+        with mock.patch.object(thermal, "usb_id", return_value=("046d", "0825")), \
+                mock.patch.object(thermal, "list_formats", return_value="Size: Discrete 256x384"):
+            self.assertTrue(thermal.is_thermal_node(0))
+        with mock.patch.object(thermal, "usb_id", return_value=("046d", "0825")), \
+                mock.patch.object(thermal, "list_formats", return_value="Size: Discrete 1280x720"):
+            self.assertFalse(thermal.is_thermal_node(0))
+
+    def test_auto_finds_thermal_on_the_webcams_configured_number(self):
+        from unittest import mock
+        from roomwatch import thermal
+        with mock.patch.object(thermal.sys, "platform", "linux"), \
+                mock.patch.object(thermal, "video_nodes", return_value=[0, 1, 2, 3]), \
+                mock.patch.object(thermal, "is_thermal_node", side_effect=lambda n: n in (0, 1)):
+            self.assertEqual(thermal.candidates("auto", skip=0), ["/dev/video0", "/dev/video1"])
+        with mock.patch.object(thermal.sys, "platform", "linux"), \
+                mock.patch.object(thermal, "video_nodes", return_value=[0, 2]), \
+                mock.patch.object(thermal, "is_thermal_node", return_value=False):
+            self.assertEqual(thermal.candidates("auto", skip=0), ["/dev/video2"])
+
+    def test_webcam_skips_thermal_node(self):
+        from unittest import mock
+        from roomwatch import camera
+        from roomwatch.config import Config
+        cam = camera.Camera(Config({"device": 0, "width": 1280, "height": 720, "fps": 30,
+                                    "rotate": 0, "flip": False}))
+        tried = []
+        with mock.patch.object(camera.sys, "platform", "linux"), \
+                mock.patch.object(camera, "video_nodes", return_value=[0, 1, 2]), \
+                mock.patch.object(camera, "is_thermal_node", side_effect=lambda n: n in (0, 1)), \
+                mock.patch.object(cam, "_open_one", side_effect=lambda d: tried.append(d) or "cap"):
+            self.assertEqual(cam._open(), "cap")
+        self.assertEqual(tried, [2])
+        self.assertEqual(cam.active_device, 2)

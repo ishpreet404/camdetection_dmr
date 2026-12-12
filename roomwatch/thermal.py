@@ -11,7 +11,9 @@ Quick hardware check (stop the service first):  python -m roomwatch.thermal
 
 import glob
 import logging
+import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -51,14 +53,60 @@ def open_tc001(device):
     return cap
 
 
+TC001_USB_IDS = {("0bda", "5830")}
+
+
+def node_path(device):
+    return f"/dev/video{device}" if isinstance(device, int) else str(device)
+
+
+def video_nodes():
+    """Numbers of all /dev/videoN nodes, in order."""
+    nums = [re.sub(r"\D", "", p) for p in glob.glob("/dev/video*")]
+    return sorted(int(n) for n in nums if n)
+
+
+def usb_id(device):
+    """(vendor, product) of the USB device behind a video node, or None."""
+    name = os.path.basename(os.path.realpath(node_path(device)))
+    path = os.path.realpath(f"/sys/class/video4linux/{name}/device")
+    for _ in range(4):
+        try:
+            with open(os.path.join(path, "idVendor")) as f:
+                vendor = f.read().strip().lower()
+            with open(os.path.join(path, "idProduct")) as f:
+                return vendor, f.read().strip().lower()
+        except OSError:
+            path = os.path.dirname(path)
+    return None
+
+
+def list_formats(device):
+    try:
+        out = subprocess.run(["v4l2-ctl", "-d", node_path(device), "--list-formats-ext"],
+                             capture_output=True, text=True, timeout=5)
+        return out.stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def is_thermal_node(device):
+    """True if the video node belongs to a TC001 (by USB id, or by its 256x384 format)."""
+    if usb_id(device) in TC001_USB_IDS:
+        return True
+    return "256x384" in list_formats(device)
+
+
 def candidates(device, skip=None):
     if str(device).lower() != "auto":
         return [int(device) if str(device).isdigit() else device]
     if not sys.platform.startswith("linux"):
         return []
-    nodes = sorted(glob.glob("/dev/video*"), key=lambda p: int(re.sub(r"\D", "", p) or 0))
-    skip_path = f"/dev/video{skip}" if isinstance(skip, int) else skip
-    return [n for n in nodes if n != skip_path]
+    nodes = video_nodes()
+    known = [n for n in nodes if is_thermal_node(n)]
+    if known:  # identified for certain, even if it is the webcam's configured number
+        return [node_path(n) for n in known]
+    return [node_path(n) for n in nodes if n != skip]
 
 
 class NoThermal:
